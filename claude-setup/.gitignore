@@ -1,0 +1,14 @@
+# 密钥与个人数据绝不入库
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*credentials*
+*secret*
+*token*
+settings.json
+backups/
+.DS_Store
+__pycache__/
+*.pyc

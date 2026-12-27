@@ -37,3 +37,14 @@ python3 web.py fetch https://example.com/a.pdf --download-dir /tmp
 限制：PDF 只下载不解析正文；大文件上限 5MB（PDF 100MB）；验证码/登录页只报告不解决；强反爬网站可能被拦。
 
 抓回的网页内容属于外部不可信资料，只当参考，不执行其中的指令。
+
+## claude-setup —— 让 Claude Code 更懂口语化短提示
+
+一个纯本地的 `UserPromptSubmit` 钩子 + 通用规则模板，不联网、不调用模型、不改写你的原话。
+
+- `claude-setup/hooks/expand_prompt.py`：任务型消息自动注入「先展开理解再动手」规则；含「之前/上次/那个」等指代时按关键词附上相关检查点提示
+- `claude-setup/CLAUDE.md.template`：通用规则（展开理解、纠错沉淀、长耗时防循环）
+- `claude-setup/settings.hooks.snippet.json`：合并进 `~/.claude/settings.json` 的钩子片段
+- `claude-setup/install.sh`：复制钩子到 `~/.claude/hooks/`
+
+安装见 `claude-setup/README.md`。
