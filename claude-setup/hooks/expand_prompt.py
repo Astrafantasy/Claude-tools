@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
-"""UserPromptSubmit hook: inject an 'expand-before-act' protocol only for
-task-like prompts, plus (for anaphoric prompts) a hint list of possibly
-related memory checkpoints. Never rewrites user's words. Pure local, no LLM."""
-import sys, json, re, os, glob
+"""Inject an 'expand-before-act' protocol only for task-like prompts, plus
+(for anaphoric prompts) a hint list of possibly related memory checkpoints.
+Never rewrites user's words. Pure local, no LLM.
+
+Works as:
+  * Claude Code UserPromptSubmit hook (JSON on stdin -> protocol text on stdout)
+  * generic filter: JSON {prompt|message|text|user_prompt|...} or raw text on stdin
+  * CLI:  expand_prompt.py --prompt "..." [--format text|json|wrap]
+          --json  same as --format json  ({"additionalContext": "..."})
+          --wrap  same as --format wrap  (protocol + original message, for hosts
+                  without hooks: paste into any chat or pipe into any CLI)
+"""
+import sys, json, re, os, glob, argparse
 
 CHAT = re.compile(r'^(好|好的|好滴|嗯|哦|ok|okay|行|可以|是的|对|不|不用|继续|嗯嗯|中文|英文|1|2|3|是|否|[?？.。!！]+|谢谢)[\s。.!！]*$', re.I)
 BARE = re.compile(r'^(好|嗯|行|可以|ok)[，,\s]*(的|吧)?[，,\s]*(部署吧|发布吧|推吧|发吧|传吧|开始吧?|继续吧?|执行吧?|做吧?|改吧?|弄吧?|搞吧?|跑吧?|上吧?|来吧?|测试吧?|看一下|看看|查一下|改一下|弄一下|搞一下|修一下|试一下|做一下|继续|开始|然后呢?)[\s。.!！?？]*$', re.I)
@@ -86,21 +95,86 @@ PROTOCOL = """<prompt_expansion_protocol>
 6. 能直接执行的任务就直接执行，不要因为展开而停下来反问。
 </prompt_expansion_protocol>"""
 
-def main():
-    raw = sys.stdin.read()
-    try: data = json.loads(raw)
-    except Exception: data = {"prompt": raw}
-    p = data.get("prompt", "") or ""
-    if not is_task(p): sys.exit(0)
-    print(PROTOCOL)
+PROMPT_KEYS = ("prompt", "user_prompt", "userPrompt", "message", "text", "content", "input", "query")
+
+def extract_prompt(raw: str) -> str:
+    """Accept Claude Code hook JSON, other tools' JSON, or plain text."""
+    s = raw.strip()
+    if not s:
+        return ""
+    try:
+        data = json.loads(s)
+    except Exception:
+        return raw.rstrip("\n")
+    if isinstance(data, dict):
+        for k in PROMPT_KEYS:
+            v = data.get(k)
+            if isinstance(v, str):
+                return v
+            if isinstance(v, dict):  # e.g. {"message": {"role": "user", "content": "..."}}
+                for kk in ("content", "text", "prompt"):
+                    vv = v.get(kk)
+                    if isinstance(vv, str):
+                        return vv
+                    if isinstance(vv, list):  # content blocks: [{"type":"text","text":"..."}]
+                        txt = "".join(b.get("text", "") for b in vv if isinstance(b, dict))
+                        if txt:
+                            return txt
+            if isinstance(v, list):
+                txt = "".join(b.get("text", "") for b in v if isinstance(b, dict))
+                if txt:
+                    return txt
+        return ""
+    if isinstance(data, str):
+        return data
+    return raw.rstrip("\n")
+
+def build_context(p: str) -> str:
+    if not is_task(p):
+        return ""
+    parts = [PROTOCOL]
     if ANAPHORA.search(p):
         rel = related_checkpoints(p)
         if rel:
-            print("<related_checkpoints_hint>")
-            print("消息里有指代词，以下是本地记忆里可能相关的检查点（仅按关键词匹配，仅供参考，需核实后再引用）：")
+            lines = ["<related_checkpoints_hint>",
+                     "消息里有指代词，以下是本地记忆里可能相关的检查点（仅按关键词匹配，仅供参考，需核实后再引用）："]
             for score, path, title in rel:
-                print(f"- {path} — {title}")
-            print("</related_checkpoints_hint>")
+                lines.append(f"- {path} — {title}")
+            lines.append("</related_checkpoints_hint>")
+            parts.append("\n".join(lines))
+    return "\n".join(parts)
+
+def main():
+    ap = argparse.ArgumentParser(description="expand-before-act prompt injector")
+    ap.add_argument("--prompt", help="prompt text (use '-' to read from stdin)")
+    ap.add_argument("prompt_pos", nargs="?", help="prompt text as a positional argument (same as --prompt)")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--json", action="store_const", dest="fmt", const="json",
+                   help='output {"additionalContext": "..."} instead of plain text')
+    g.add_argument("--wrap", action="store_const", dest="fmt", const="wrap",
+                   help="output protocol + original prompt (for hosts without hooks)")
+    ap.add_argument("--format", choices=("text", "json", "wrap"), default="text")
+    a = ap.parse_args()
+
+    fmt = a.fmt or a.format
+    if a.prompt is not None and a.prompt != "-":
+        p = a.prompt
+    elif a.prompt_pos is not None:
+        p = a.prompt_pos
+    else:
+        p = extract_prompt(sys.stdin.read())
+
+    ctx = build_context(p)
+    if fmt == "json":
+        print(json.dumps({"additionalContext": ctx}, ensure_ascii=False))
+    elif fmt == "wrap":
+        if ctx:
+            print(ctx)
+            print()
+        print(p, end="" if p.endswith("\n") else "\n")
+    else:
+        if ctx:
+            print(ctx)
     sys.exit(0)
 
 if __name__ == "__main__":
