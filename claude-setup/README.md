@@ -13,6 +13,7 @@
 | `CLAUDE.md.template` | 追加到 `~/.claude/CLAUDE.md` 的通用规则（展开理解、纠错沉淀、长耗时防循环、流程文档指针） |
 | `hooks/checkpoint_guard.py` | `UserPromptSubmit` 钩子：当前会话上下文 ≥30 万 token 或超过 150 条消息时，注入一次简短提醒，建议写检查点并开新会话；纯本地、失败不阻塞 |
 | `skills/handoff/SKILL.md` | `/handoff` 交接 skill：按模板写检查点并生成新会话开场提示 |
+| `skills/README.md` | 说明：私有流程 skill 不随本公开仓库分发 |
 | `templates/CHECKPOINT-TEMPLATE.md` | 检查点模板：目标与验收、批准范围、决定、已验证、失败、剩余、恢复命令、关联 |
 | `tests/test_guard.py` | 检查点守护钩子的最小自测 |
 | `install.sh` | 安装脚本：复制钩子与 skill，不动你的 settings 和 CLAUDE.md |
