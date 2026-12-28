@@ -11,7 +11,11 @@
 | `hooks/expand_prompt.py` | 核心脚本（多协议）：任务型消息自动注入「先展开理解再动手」规则；含「之前/上次/那个」等指代时，按关键词匹配检查点目录并附上相关文件提示（仅供参考）。可作 Claude Code `UserPromptSubmit` 钩子，也可被任何工具调用 |
 | `settings.hooks.snippet.json` | 要合并进 `~/.claude/settings.json` 的钩子片段 |
 | `CLAUDE.md.template` | 追加到 `~/.claude/CLAUDE.md` 的通用规则（展开理解、纠错沉淀、长耗时防循环、流程文档指针） |
-| `install.sh` | 安装脚本：复制钩子，不动你的 settings 和 CLAUDE.md |
+| `hooks/checkpoint_guard.py` | `UserPromptSubmit` 钩子：当前会话上下文 ≥30 万 token 或超过 150 条消息时，注入一次简短提醒，建议写检查点并开新会话；纯本地、失败不阻塞 |
+| `skills/handoff/SKILL.md` | `/handoff` 交接 skill：按模板写检查点并生成新会话开场提示 |
+| `templates/CHECKPOINT-TEMPLATE.md` | 检查点模板：目标与验收、批准范围、决定、已验证、失败、剩余、恢复命令、关联 |
+| `tests/test_guard.py` | 检查点守护钩子的最小自测 |
+| `install.sh` | 安装脚本：复制钩子与 skill，不动你的 settings 和 CLAUDE.md |
 
 ## 安装
 
@@ -32,6 +36,7 @@ cd claude-setup
   - 闲聊/确认/纯截图/定时巡检 → 不注入，零影响；
   - 任务型 → 注入 `<prompt_expansion_protocol>`：对象、动作、约束与禁区、交付物、依据锚点五点展开，歧义分级（小歧义直接做，大歧义最多问 1-2 个带默认选项的问题），开头一行「我理解你要的是：…」。
 - 消息含「之前/上次/那个/老格式」等指代时，额外附 `<related_checkpoints_hint>`：从检查点目录按关键词匹配 1-3 个可能相关的 md 路径，标注「仅供参考，需核实」。
+- `checkpoint_guard.py` 在每个用户提示时读取当前会话日志尾部的最新用量，超过阈值只提醒一次，之后阈值上移 30 万 token；不调用任何外部服务。
 - 不修改你的输入、不调用任何外部服务、无网络请求。
 
 ## 其他模型 / 工具怎么用
